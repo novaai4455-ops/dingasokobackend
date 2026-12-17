@@ -1,0 +1,342 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma-node"
+  runtime  = "nodejs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id              Int       @id @default(autoincrement())
+  name            String
+  phone           String?   @unique
+  email           String?   @unique
+  password_hash   String
+  role            String
+  status          String    @default("active")
+  failed_attempts Int       @default(0)
+  locked_until    DateTime?
+  created_at      DateTime  @default(now())
+  listings        Listing[]
+  enquiries       Enquiry[] @relation("BuyerEnquiries")
+  favourites      Favourite[]
+  surveyor        Surveyor?
+  survey_requests SurveyRequest[] @relation("RequesterSurveyRequests")
+  payments        Payment[]
+  tickets         Ticket[]
+  seller_application   SellerApplication?
+  surveyor_application SurveyorApplication?
+
+  @@map("users")
+}
+
+model EmailVerification {
+  email         String   @id
+  name          String
+  password_hash String
+  role          String
+  license_no    String?
+  code_hash     String
+  expires_at    DateTime
+  resend_after  DateTime
+  attempts      Int      @default(0)
+  created_at    DateTime @default(now())
+
+  @@map("email_verifications")
+}
+
+// One-time code for resetting a password. Email is the only thing it is ever used for; signup sends no email.
+model PasswordReset {
+  email        String   @id
+  code_hash    String
+  expires_at   DateTime
+  resend_after DateTime
+  attempts     Int      @default(0)
+  created_at   DateTime @default(now())
+
+  @@map("password_resets")
+}
+
+// Values an administrator can change without a redeploy (currently the listing and surveyor fees).
+model Setting {
+  key        String   @id
+  value      String
+  updated_at DateTime @updatedAt
+
+  @@map("settings")
+}
+
+model Listing {
+  id             Int           @id @default(autoincrement())
+  seller_id      Int
+  title          String
+  description    String
+  price          Int
+  negotiable     Boolean       @default(false)
+  county         String
+  subcounty      String
+  ward           String?
+  landmark       String?
+  lat            Float?
+  lng            Float?
+  // Vehicle listings (DingaSoko). Older land listings keep listing_type "land" and their land fields; vehicles leave the land fields empty.
+  listing_type      String        @default("land")
+  make              String?
+  model             String?
+  year              Int?
+  body_type         String?
+  mileage_km        Int?
+  fuel              String?
+  transmission      String?
+  vehicle_condition String?
+  engine_cc         Int?
+  registration_no   String?
+  vehicle_class     String        @default("car")
+  battery_range_km  Int?
+  // Placeholder listings an admin can remove in one click. They carry no contact details and cannot be enquired about.
+  is_sample         Boolean       @default(false)
+  size_acres     Float?
+  land_use       String?
+  soil           String?
+  water          String?
+  road_access    String?
+  electricity    Boolean       @default(false)
+  parcel_no      String?
+  rates_cleared  String?
+  lcb_status     String?
+  disputed       String?
+  status         String        @default("unpaid")
+  reject_reason  String?
+  expires_at     DateTime?
+  title_checked  Boolean       @default(false)
+  id_verified    Boolean       @default(false)
+  views          Int           @default(0)
+  created_at     DateTime      @default(now())
+  seller         User          @relation(fields: [seller_id], references: [id])
+  files          ListingFile[]
+  enquiries      Enquiry[]
+  favourites     Favourite[]
+
+  @@index([status, county, price])
+  @@index([listing_type, status, make])
+  @@index([listing_type, vehicle_class, status])
+  @@map("listings")
+}
+
+model ListingFile {
+  id            Int      @id @default(autoincrement())
+  listing_id    Int
+  kind          String
+  filename      String   @unique
+  original_name String?
+  listing       Listing  @relation(fields: [listing_id], references: [id], onDelete: Cascade)
+
+  @@map("listing_files")
+}
+
+model Enquiry {
+  id         Int      @id @default(autoincrement())
+  listing_id Int
+  buyer_id   Int
+  message    String
+  status     String   @default("pending")
+  created_at DateTime @default(now())
+  listing    Listing  @relation(fields: [listing_id], references: [id], onDelete: Cascade)
+  buyer      User     @relation("BuyerEnquiries", fields: [buyer_id], references: [id])
+
+  @@map("enquiries")
+}
+
+model Favourite {
+  user_id    Int
+  listing_id Int
+  user       User    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  listing    Listing @relation(fields: [listing_id], references: [id], onDelete: Cascade)
+
+  @@id([user_id, listing_id])
+  @@map("favourites")
+}
+
+model Surveyor {
+  user_id    Int      @id
+  license_no String
+  counties   String?
+  services   String?
+  price_note String?
+  bio        String?
+  verified   Boolean  @default(false)
+  sub_until  DateTime?
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  requests   SurveyRequest[]
+
+  @@map("surveyors")
+}
+
+model SurveyRequest {
+  id           Int      @id @default(autoincrement())
+  surveyor_id  Int
+  requester_id Int
+  service      String?
+  county       String?
+  parcel_no    String?
+  note         String?
+  status       String   @default("new")
+  created_at   DateTime @default(now())
+  surveyor     Surveyor @relation(fields: [surveyor_id], references: [user_id])
+  requester    User     @relation("RequesterSurveyRequests", fields: [requester_id], references: [id])
+
+  @@map("survey_requests")
+}
+
+model Payment {
+  id           Int       @id @default(autoincrement())
+  user_id      Int
+  kind         String
+  ref_id       Int
+  amount       Int
+  phone        String
+  status       String    @default("pending")
+  provider_ref String?
+  provider     String    @default("legacy")
+  checkout_id  String?   @unique
+  merchant_id  String?
+  receipt      String?   @unique
+  created_at   DateTime  @default(now())
+  completed_at DateTime?
+  user         User      @relation(fields: [user_id], references: [id])
+
+  @@index([user_id, kind, ref_id, status, created_at])
+  @@map("payments")
+}
+
+model Ticket {
+  id         Int             @id @default(autoincrement())
+  user_id    Int?
+  name       String
+  phone      String?
+  email      String?
+  subject    String
+  status     String          @default("open")
+  created_at DateTime        @default(now())
+  updated_at DateTime        @updatedAt
+  user       User?           @relation(fields: [user_id], references: [id], onDelete: SetNull)
+  messages   TicketMessage[]
+
+  @@map("tickets")
+}
+
+model TicketMessage {
+  id         Int      @id @default(autoincrement())
+  ticket_id  Int
+  sender     String
+  body       String
+  created_at DateTime @default(now())
+  ticket     Ticket   @relation(fields: [ticket_id], references: [id], onDelete: Cascade)
+
+  @@map("ticket_messages")
+}
+
+model AuditLog {
+  id         Int      @id @default(autoincrement())
+  actor_id   Int?
+  action     String
+  detail     String?
+  created_at DateTime @default(now())
+
+  @@map("audit_log")
+}
+
+// Onboarding: one record per user and capability. A user's marketplace permissions never
+// come from these rows being present, only from status = "approved" (see src/access.ts).
+// status: draft | submitted | under_review | changes_requested | approved | rejected | suspended | revoked
+model SellerApplication {
+  id              Int       @id @default(autoincrement())
+  user_id         Int       @unique
+  status          String    @default("draft")
+  version         Int       @default(1)
+  legal_name      String?
+  contact_phone   String?
+  id_type         String?
+  consent_version String?
+  consented_at    DateTime?
+  submitted_at    DateTime?
+  reviewed_at     DateTime?
+  reviewer_id     Int?
+  decision_reason String?
+  retain_until    DateTime?
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @updatedAt
+  user            User      @relation(fields: [user_id], references: [id], onDelete: Restrict)
+  documents       ApplicationDocument[]
+  events          ApplicationEvent[]
+
+  @@index([status, submitted_at])
+  @@map("seller_applications")
+}
+
+model SurveyorApplication {
+  id              Int       @id @default(autoincrement())
+  user_id         Int       @unique
+  status          String    @default("draft")
+  version         Int       @default(1)
+  legal_name      String?
+  contact_phone   String?
+  id_type         String?
+  license_no      String?
+  consent_version String?
+  consented_at    DateTime?
+  submitted_at    DateTime?
+  reviewed_at     DateTime?
+  reviewer_id     Int?
+  decision_reason String?
+  retain_until    DateTime?
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @updatedAt
+  user            User      @relation(fields: [user_id], references: [id], onDelete: Restrict)
+  documents       ApplicationDocument[]
+  events          ApplicationEvent[]
+
+  @@index([status, submitted_at])
+  @@map("surveyor_applications")
+}
+
+// Private identity and credential evidence. object_key points into the private/ R2 prefix and is never
+// returned by any API. Exactly one of the two application ids is set.
+model ApplicationDocument {
+  id                      Int      @id @default(autoincrement())
+  seller_application_id   Int?
+  surveyor_application_id Int?
+  kind                    String
+  object_key              String   @unique
+  original_name           String?
+  content_type            String
+  size_bytes              Int
+  created_at              DateTime @default(now())
+  seller_application      SellerApplication?   @relation(fields: [seller_application_id], references: [id], onDelete: Cascade)
+  surveyor_application    SurveyorApplication? @relation(fields: [surveyor_application_id], references: [id], onDelete: Cascade)
+
+  @@unique([seller_application_id, kind])
+  @@unique([surveyor_application_id, kind])
+  @@map("application_documents")
+}
+
+// Append-only audit trail of every state change and every read of identity evidence.
+model ApplicationEvent {
+  id                      Int      @id @default(autoincrement())
+  seller_application_id   Int?
+  surveyor_application_id Int?
+  actor_id                Int?
+  action                  String
+  from_status             String?
+  to_status               String?
+  reason                  String?
+  created_at              DateTime @default(now())
+  seller_application      SellerApplication?   @relation(fields: [seller_application_id], references: [id], onDelete: Cascade)
+  surveyor_application    SurveyorApplication? @relation(fields: [surveyor_application_id], references: [id], onDelete: Cascade)
+
+  @@index([seller_application_id, created_at])
+  @@index([surveyor_application_id, created_at])
+  @@map("application_events")
+}

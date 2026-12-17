@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DingaSoko Admin</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#000000">
+<link rel="icon" type="image/svg+xml" href="/shared/assets/dingasoko-icon.svg">
+<link rel="stylesheet" href="/shared/css/style.css">
+<style>
+  /* Admin sign-in: black page. Kept inline because /admin/assets/* is served only to signed-in administrators. */
+  html, body.admin-login { background: #000; color: #fff; min-height: 100%; }
+  body.admin-login h1 { color: #fff; margin-top: 24px; }
+  body.admin-login .brand { color: #fff; }
+  body.admin-login .box { color: var(--text); border-radius: 24px; box-shadow: 0 30px 70px -24px rgba(63, 174, 106, .45); }
+  body.admin-login::before { content: ''; position: fixed; inset: -20% -10% auto; height: 70vh; z-index: -1; pointer-events: none; background: radial-gradient(closest-side, rgba(63, 174, 106, .38), transparent); filter: blur(30px); }
+  @media (prefers-reduced-motion: no-preference) { body.admin-login::before { animation: glow 9s ease-in-out infinite alternate; } @keyframes glow { to { transform: translateX(12%) scale(1.15); opacity: .7; } } }
+</style>
+</head>
+<body class="admin-login">
+<main class="wrap" style="max-width:480px;padding-block:56px">
+  <a class="brand" href="/admin/login" aria-label="DingaSoko"><img src="/shared/assets/dingasoko-icon.svg" alt="" width="38" height="38"></a>
+  <h1>DingaSoko Admin</h1>
+  <form class="box" id="admin-login" novalidate>
+    <label for="email">Email</label><input id="email" name="email" type="email" autocomplete="username" required>
+    <label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required>
+    <div class="error-msg" id="err" role="alert"></div>
+    <button class="btn" id="go" type="submit" style="margin-top:12px">Sign in</button>
+  </form>
+</main>
+<script src="/shared/js/api.js"></script>
+<script src="/admin/assets/login.js"></script>
+</body>
+</html>

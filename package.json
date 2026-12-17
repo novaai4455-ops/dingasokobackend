@@ -1,0 +1,56 @@
+{
+  "name": "shamba-soko-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/node.ts",
+  "engines": {
+    "node": ">=22 <25"
+  },
+  "scripts": {
+    "start": "node scripts/start.mjs",
+    "start:api": "node --import tsx src/node.ts",
+    "dev": "node --import tsx --watch src/node.ts",
+    "build": "prisma generate",
+    "predeploy": "prisma migrate deploy",
+    "db:generate": "prisma generate",
+    "db:migrate:dev": "prisma migrate dev",
+    "db:migrate:deploy": "prisma migrate deploy",
+    "db:status": "prisma migrate status",
+    "db:seed:admin": "tsx scripts/seed-admin.ts",
+    "db:diagnose": "node scripts/diagnose-db.mjs",
+    "storage:check": "tsx scripts/check-storage.ts",
+    "db:verify": "tsx scripts/db-tool.ts verify",
+    "db:copy": "tsx scripts/db-tool.ts copy",
+    "db:backup": "tsx scripts/backup.ts",
+    "db:restore": "tsx scripts/restore.ts",
+    "sync:shared": "node scripts/sync-shared.mjs",
+    "check": "tsc --noEmit",
+    "test": "node --import tsx --test --test-force-exit --test-timeout=180000 tests/*.test.ts",
+    "onboarding:dry-run": "tsx scripts/onboarding-dry-run.ts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1189.0",
+    "@aws-sdk/lib-storage": "^3.1189.0",
+    "@hono/node-server": "^1.19.19",
+    "@prisma/client": "^7.10.1",
+    "bcryptjs": "^3.0.3",
+    "dotenv": "^18.0.10",
+    "hono": "^4.0.0",
+    "jose": "^6.0.0",
+    "pg": "^8.23.1",
+    "@prisma/adapter-pg": "^7.10.1",
+    "prisma": "^7.10.1",
+    "tsx": "^4.0.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@electric-sql/pglite-socket": "^0.3.3",
+    "@types/node": "^22.0.0",
+    "@types/pg": "^8.23.1",
+    "typescript": "^5.0.0"
+  },
+  "overrides": {
+    "effect": "3.22.1"
+  }
+}

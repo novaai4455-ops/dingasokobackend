@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin - DingaSoko</title>
+<meta name="description" content="DingaSoko administration.">
+<meta name="theme-color" content="#234a2d">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/svg+xml" href="/shared/assets/dingasoko-icon.svg">
+<link rel="apple-touch-icon" href="/shared/assets/dingasoko-icon-180.png">
+<link rel="stylesheet" href="/shared/css/style.css">
+<link rel="stylesheet" href="/admin/assets/admin.css">
+</head>
+<body class="admin">
+<header class="site-header"><div class="wrap">
+  <a class="brand" href="/admin" aria-label="DingaSoko administration"><img src="/shared/assets/dingasoko-icon.svg" alt="" width="38" height="38"><span class="brand-name">Dinga<span>Soko</span></span></a>
+  <div class="admin-bar">
+    <span id="refresh-status" class="small muted" role="status" aria-live="polite"></span>
+    <button class="btn sm outline" id="refresh-now" type="button">Refresh now</button>
+    <a class="btn sm outline" id="site-link" href="#" hidden>View marketplace</a>
+    <button class="btn sm outline" id="logout" type="button">Log out</button>
+  </div>
+</div></header>
+<div class="admin-layout">
+  <nav class="side" id="side" aria-label="Administration"></nav>
+  <main class="admin-main" id="panel"><div class="loading-state" role="status">Loading…</div></main>
+</div>
+<script src="/shared/js/api.js"></script>
+<script src="/admin/assets/admin.js"></script>
+</body>
+</html>
