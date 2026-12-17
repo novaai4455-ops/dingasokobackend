@@ -842,10 +842,10 @@ app.post("/api/surveyors/requests", requireMember, async (c) => {
   const b = await c.req.json().catch(() => ({})) as Record<string, any>;
   const surveyorId = parseId(String(b.surveyor_id || ""));
   const surveyor = surveyorId ? await c.get("db").surveyor.findFirst({ where: { user_id: surveyorId, ...activeSurveyor(c.env) } }) : null;
-  if (!surveyor) return c.json({ error: "This surveyor is not available." }, 404);
-  if (surveyor.user_id === user.id) return c.json({ error: "You cannot request a survey from yourself." }, 400);
+  if (!surveyor) return c.json({ error: "This broker is not available." }, 404);
+  if (surveyor.user_id === user.id) return c.json({ error: "You cannot send a request to yourself." }, 400);
   const note = clean(b.note, 800);
-  if (note.length < 5) return c.json({ error: "Tell the surveyor a little about the job." }, 400);
+  if (note.length < 5) return c.json({ error: "Tell the broker a little about what you need." }, 400);
   await c.get("db").surveyRequest.create({ data: {
     surveyor_id: surveyor.user_id, requester_id: user.id, service: clean(b.service, 60),
     county: clean(b.county, 40), parcel_no: clean(b.parcel_no, 60), note,
@@ -1210,7 +1210,7 @@ app.post("/api/admin/surveyors/:id/verify", async (c) => {
   const id = parseId(c.req.param("id")), verified = !!((await c.req.json().catch(() => ({})) as any).verified);
   // Accounts with an onboarding application are verified through its review, so the decision has an evidence trail.
   if (id && await c.get("db").surveyorApplication.findUnique({ where: { user_id: id }, select: { id: true } }))
-    return c.json({ error: "This surveyor applied through onboarding. Use the verification queue to review, approve or revoke." }, 409);
+    return c.json({ error: "This broker applied through onboarding. Use the verification queue to review, approve or revoke." }, 409);
   const updated = id ? await c.get("db").surveyor.updateMany({ where: { user_id: id }, data: { verified } }) : { count: 0 };
   if (!updated.count) return c.json({ error: "Not found." }, 404);
   await addAudit(c, c.get("user")!.id, verified ? "surveyor.verify" : "surveyor.unverify", `user ${id}`);

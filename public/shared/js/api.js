@@ -144,7 +144,13 @@ function modal(html) {
 const carName = (l) => [l.year, l.make, l.model].filter(Boolean).join(' ') || l.title || 'Vehicle for sale';
 // Sample listings may show a licensed photo dropped into assets/samples/ (see assets/samples/README.md). If the file is missing, the placeholder stays.
 const sampleImage = (l) => `assets/samples/${[l.vehicle_class || 'car', l.make, l.model].join('-').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}.jpg`;
-document.addEventListener('error', (e) => { if (e.target && e.target.classList && e.target.classList.contains('sample-img')) e.target.remove(); }, true);
+// Stock photos for samples when no file is in assets/samples/: a fixed picture per listing, chosen from the id so it never changes between visits.
+const SAMPLE_PHOTO_SETS = { car: ['car', 101], motorbike: ['motorcycle,bicycle', 201], electric_bike: ['ebike,electric-bike', 301] };
+const samplePhotoUrl = (l) => { const [tag, base] = SAMPLE_PHOTO_SETS[l.vehicle_class || 'car'] || SAMPLE_PHOTO_SETS.car; return `https://loremflickr.com/1000/667/${tag}?lock=${base + (Number(l.id) || 0) % 50}`; };
+document.addEventListener('error', (e) => {
+  const el = e.target; if (!el || !el.classList || !el.classList.contains('sample-img')) return;
+  if (el.dataset.fallback) { const next = el.dataset.fallback; el.dataset.fallback = ''; el.src = next; } else el.remove();
+}, true);
 const classIcon = (l) => (l && l.vehicle_class && l.vehicle_class !== 'car' ? 'bike' : 'car');
 const noun = (l) => CLASS_NOUN[(l && l.vehicle_class) || 'car'] || 'car';
 const kmText = (n) => `${Number(n).toLocaleString('en-KE')} km`;
@@ -159,7 +165,7 @@ function cardHTML(l, i = 99) {
     l.transmission && !l.battery_range_km ? ['gear', l.transmission] : null,
     placeText(l) ? ['pin', placeText(l)] : null,
   ].filter(Boolean);
-  const cover = !l.cover && l.is_sample ? `<img class="sample-img" src="${esc(sampleImage(l))}" alt="${esc(name)} (sample)" width="800" height="600" loading="lazy" decoding="async">` : l.cover ? `<img src="/uploads/${esc(l.cover)}" alt="${esc(name)}" width="800" height="600" sizes="(min-width: 1100px) 25vw, (min-width: 700px) 33vw, 100vw" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">` : '';
+  const cover = !l.cover && l.is_sample ? `<img class="sample-img" src="${esc(sampleImage(l))}" data-fallback="${esc(samplePhotoUrl(l))}" referrerpolicy="no-referrer" alt="${esc(name)} (sample)" width="800" height="600" loading="lazy" decoding="async">` : l.cover ? `<img src="/uploads/${esc(l.cover)}" alt="${esc(name)}" width="800" height="600" sizes="(min-width: 1100px) 25vw, (min-width: 700px) 33vw, 100vw" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">` : '';
   return `<a class="card car-card" href="listing.html?id=${encodeURIComponent(l.id)}"><div class="pic"><span class="photo-placeholder" aria-hidden="true">${icon(classIcon(l))}No photo yet</span>${cover}${l.is_sample ? '<span class="tag pic-tag sample">Sample listing</span>' : l.vehicle_condition ? `<span class="tag pic-tag">${esc(l.vehicle_condition)}</span>` : ''}</div><div class="body">
     <h3>${esc(name)}</h3>
     <div class="price-row"><span class="price">${money(l.price)}</span>${l.negotiable ? '<span class="tag">Negotiable</span>' : ''}</div>
@@ -169,7 +175,7 @@ function cardHTML(l, i = 99) {
 }
 // Failed media should leave a meaningful placeholder, rather than a broken image.
 document.addEventListener('error', (event) => {
-  if (event.target.matches?.('.card .pic img')) event.target.remove();
+  if (event.target.matches?.('.card .pic img') && !event.target.classList.contains('sample-img')) event.target.remove();
 }, true);
 
 // Disable a button while a request runs, so people do not tap twice

@@ -73,7 +73,7 @@ export function computeAccess(
 
 /** Message shown when a restricted API is refused, by application status. */
 export function deniedMessage(kind: Kind, access: Access): string {
-  const noun = kind === "seller" ? "seller" : "surveyor";
+  const noun = kind === "seller" ? "seller" : "broker";
   switch (access.status) {
     case "draft": return `Finish and submit your ${noun} application to use this.`;
     case "submitted": case "under_review": return `Your ${noun} application is being reviewed. This unlocks when it is approved.`;
@@ -124,10 +124,10 @@ export function missingForSubmit(
   if (!app.legal_name || app.legal_name.trim().length < 5) missing.push({ field: "legal_name", message: "Enter your full legal name as it appears on your ID." });
   if (!app.contact_phone) missing.push({ field: "contact_phone", message: "Enter a Kenyan phone number we can reach you on." });
   if (!app.id_type || !(ID_TYPES as readonly string[]).includes(app.id_type)) missing.push({ field: "id_type", message: "Choose the type of ID you are uploading." });
-  if (kind === "surveyor" && (!app.license_no || app.license_no.trim().length < 3)) missing.push({ field: "license_no", message: "Enter your surveyor licence number." });
+  if (kind === "surveyor" && (!app.license_no || app.license_no.trim().length < 3)) missing.push({ field: "license_no", message: "Enter your licence or registration number." });
   for (const needed of DOC_KINDS[kind]) {
     if (!docKinds.includes(needed))
-      missing.push({ field: needed, message: needed === "gov_id" ? "Upload a clear photo or PDF of your ID." : "Upload evidence of your surveyor licence." });
+      missing.push({ field: needed, message: needed === "gov_id" ? "Upload a clear photo or PDF of your ID." : "Upload evidence of your licence or business registration." });
   }
   if (!app.consented_at) missing.push({ field: "consent", message: "Please confirm that you have read how we use your documents." });
   return missing;

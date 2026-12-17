@@ -28,7 +28,7 @@ export type OnboardingDeps = {
   addAudit: (c: any, actor_id: number, action: string, detail?: string) => Promise<unknown>;
 };
 
-const APPLICATIONS_OFF = "Seller and surveyor applications are not open yet. Please check back soon.";
+const APPLICATIONS_OFF = "Seller and broker applications are not open yet. Please check back soon.";
 export const onboardingEnabled = (env: OnboardingEnv) => env.ONBOARDING_APPLICATIONS !== "off";
 export const policyOf = (env: OnboardingEnv): LegacyPolicy => legacyPolicy(env.LEGACY_ACCESS);
 
@@ -168,7 +168,7 @@ export function mountOnboarding(app: Hono<any>, deps: OnboardingDeps) {
     }
     if (kind === "surveyor" && b.license_no !== undefined) {
       const license = clean(b.license_no, 40);
-      if (license && license.length < 3) errors.license_no = "Enter your surveyor licence number.";
+      if (license && license.length < 3) errors.license_no = "Enter your licence or registration number.";
       data.license_no = license || null;
     }
     if (b.consent !== undefined) {
