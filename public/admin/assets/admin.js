@@ -88,11 +88,21 @@ const views = {
     const filter = views._lf ?? 'pending';
     const samples = filter === 'samples';
     const d = await api('GET', '/admin/listings?' + (samples ? 'sample=1' : 'sample=0&status=' + filter));
-    const toolbar = samples ? `<div class="actions" style="margin:12px 0"><button class="btn sm" id="add-samples" type="button"${d.listings.length ? ' disabled' : ''}>Add sample listings</button><button class="btn danger sm" id="remove-samples" type="button"${d.listings.length ? '' : ' disabled'}>Remove all samples</button><span class="muted small">Samples are placeholders with no contact details. They are labelled "Sample listing" for visitors. Real listings are never touched.</span></div>` : '';
+    const toolbar = samples ? `<div class="actions" style="margin:12px 0"><button class="btn sm" id="add-samples" type="button"${d.listings.length ? ' disabled' : ''}>Add sample listings</button><button class="btn outline sm" id="photo-samples" type="button"${d.listings.length ? '' : ' disabled'}>Add photos to samples</button><button class="btn danger sm" id="remove-samples" type="button"${d.listings.length ? '' : ' disabled'}>Remove all samples</button><span class="muted small">Samples are placeholders with no contact details. They are labelled "Sample listing" for visitors. Real listings are never touched.</span></div>` : '';
     panel.innerHTML = heading('listings') + `<div class="tabs">${['pending', 'live', 'unpaid', 'rejected', 'sold', '', 'samples'].map((s) => `<button data-s="${s}" class="${s === filter ? 'on' : ''}" aria-pressed="${s === filter}">${s || 'All'}</button>`).join('')}</div>${toolbar}
       <div class="two wide"><div>${table(['Vehicle', 'Seller', 'Price', 'Status'], d.listings.map((l) => `<tr class="pick" data-id="${l.id}"><td><button class="record-link" type="button">${esc(isCar(l) ? carName(l) : l.title)}</button>${isCar(l) ? '' : ' <span class="tag">Older land listing</span>'}${l.is_sample ? ' <span class="tag amber">Sample</span>' : ''}<br><span class="muted small">${esc(l.county)} · ${isCar(l) ? (l.mileage_km != null ? Number(l.mileage_km).toLocaleString('en-KE') + ' km' : '') : l.size_acres + ' acres'}</span></td><td>${esc(l.seller)}</td><td>${money(l.price)}</td><td>${tag(l.status)}</td></tr>`))}</div><div id="review" class="box"><p class="muted">Select a listing to review its details and documents.</p></div></div>`;
     $('.tabs', panel).onclick = (e) => { if (e.target.dataset.s !== undefined) { views._lf = e.target.dataset.s; open('listings'); } };
-    if ($('#add-samples')) $('#add-samples').onclick = async (e) => { e.target.disabled = true; try { const r = await api('POST', '/admin/samples'); toast(`${r.added} sample listings added`); } catch (x) { toast(x.message); } open('listings'); };
+    const addPhotos = async (button) => {
+      let added = 0, failed = 0;
+      for (let round = 0; round < 12; round++) {
+        button.textContent = `Adding photos… ${added}`;
+        const r = await api('POST', '/admin/samples/photos'); added += r.added; failed += r.failed;
+        if (!r.remaining || !r.added) break;
+      }
+      return { added, failed };
+    };
+    if ($('#add-samples')) $('#add-samples').onclick = async (e) => { const b = e.target; b.disabled = true; try { const r = await api('POST', '/admin/samples'); toast(`${r.added} sample listings added. Adding photos…`); const p = await addPhotos(b); toast(`${p.added} photos added${p.failed ? `, ${p.failed} could not be fetched. Use "Add photos to samples" to retry` : ''}`); } catch (x) { toast(x.message); } open('listings'); };
+    if ($('#photo-samples')) $('#photo-samples').onclick = async (e) => { const b = e.target; b.disabled = true; try { const p = await addPhotos(b); toast(p.added || p.failed ? `${p.added} photos added${p.failed ? `, ${p.failed} could not be fetched` : ''}` : 'Every sample already has a photo'); } catch (x) { toast(x.message); } open('listings'); };
     if ($('#remove-samples')) $('#remove-samples').onclick = async () => { if (!confirm('Remove all sample listings? Real listings are not affected.')) return; try { const r = await api('POST', '/admin/samples/remove'); toast(`${r.removed} sample listings removed`); } catch (x) { toast(x.message); } open('listings'); };
     $$('tr.pick', panel).forEach((tr) => (tr.onclick = () => { if ($('#review, #ticket', panel)?.getAttribute('aria-busy') === 'true') return; $$('tr.pick', panel).forEach((x) => x.classList.remove('sel')); tr.classList.add('sel'); loadRecord('review', review, tr.dataset.id); }));
   },

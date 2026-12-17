@@ -87,3 +87,10 @@ export function sampleListings(now = new Date()): SampleListing[] {
     };
   });
 }
+
+/** Stock photo for a sample listing: a fixed picture per listing id from loremflickr.com (a free random-photo service). Not matched to make or model. */
+const PHOTO_SETS: Record<string, [string, number]> = { car: ["car", 101], motorbike: ["motorcycle,bicycle", 201], electric_bike: ["ebike,electric-bike", 301] };
+export const samplePhotoUrl = (vehicleClass: string, id: number): string => {
+  const [tag, base] = PHOTO_SETS[vehicleClass] || PHOTO_SETS.car;
+  return `https://loremflickr.com/1000/667/${tag}?lock=${base + (id % 50)}`;
+};

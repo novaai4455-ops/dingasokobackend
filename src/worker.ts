@@ -9,7 +9,7 @@ import { deniedMessage } from "./access";
 import { mountSite, ADMIN_BASE, type StaticProvider } from "./site";
 import { isDatabaseUnavailable, type ObjectStore } from "./runtime";
 import { CLASS_LABEL, FILE_KIND, LAND_FILE_FIELDS, LISTING_TYPE_LAND, LISTING_TYPE_VEHICLE, VEHICLE_FILE_FIELDS, classOf, needsLogbook, parseVehicle, vehicleOrder, vehicleWhere } from "./vehicles";
-import { SAMPLE_SELLER_EMAIL, SAMPLE_SELLER_NAME, sampleListings } from "./samples";
+import { SAMPLE_SELLER_EMAIL, SAMPLE_SELLER_NAME, sampleListings, samplePhotoUrl } from "./samples";
 
 type Bindings = KcbBindings & {
   DATABASE_URL: string;
@@ -1108,8 +1108,43 @@ app.post("/api/admin/samples", async (c) => {
   await addAudit(c, c.get("user")!.id, "samples.add", `${made.count} sample listings`);
   return c.json({ ok: true, added: made.count }, 201);
 });
+// Copies one stock photo per sample listing into our own storage, so visitors never depend on another site being reachable.
+// Works in small batches (the admin page calls it until "remaining" is 0). Only samples without a photo are touched.
+app.post("/api/admin/samples/photos", async (c) => {
+  if (!checkRequestHeader(c)) return c.json({ error: "Request blocked." }, 403);
+  const db = c.get("db");
+  const todo = await db.listing.findMany({ where: { is_sample: true, files: { none: { kind: "photo" } } }, select: { id: true, vehicle_class: true }, orderBy: { id: "asc" }, take: 12 });
+  let added = 0, failed = 0;
+  for (let i = 0; i < todo.length; i += 4) {
+    await Promise.all(todo.slice(i, i + 4).map(async (row) => {
+      let key = "";
+      try {
+        const res = await fetch(samplePhotoUrl(row.vehicle_class, row.id), { redirect: "follow", signal: AbortSignal.timeout(12000) });
+        const type = (res.headers.get("content-type") || "").split(";")[0].trim();
+        const ext = ({ "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp" } as Record<string, string>)[type];
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        if (!res.ok || !ext || bytes.length < 2000 || bytes.length > 8 * 1024 * 1024) { failed++; return; }
+        key = `public/${crypto.randomUUID()}${ext}`;
+        await c.env.UPLOADS.put(key, bytes, { httpMetadata: { contentType: type } });
+        await db.listingFile.create({ data: { listing_id: row.id, kind: "photo", filename: key, original_name: "sample-photo" + ext } });
+        added++;
+      } catch {
+        failed++;
+        if (key) await c.env.UPLOADS.delete(key).catch(() => {});
+      }
+    }));
+  }
+  const remaining = await db.listing.count({ where: { is_sample: true, files: { none: { kind: "photo" } } } });
+  await addAudit(c, c.get("user")!.id, "samples.photos", `${added} added, ${failed} failed`);
+  return c.json({ ok: true, added, failed, remaining });
+});
+const removeSampleFiles = async (c: AppContext, where: Record<string, unknown>) => {
+  const files = await c.get("db").listingFile.findMany({ where: { listing: { is_sample: true, ...where } }, select: { filename: true } });
+  await Promise.all(files.map((f) => c.env.UPLOADS.delete(f.filename).catch(() => {})));
+};
 app.post("/api/admin/samples/remove", async (c) => {
   if (!checkRequestHeader(c)) return c.json({ error: "Request blocked." }, 403);
+  await removeSampleFiles(c, {});
   const removed = await c.get("db").listing.deleteMany({ where: { is_sample: true } });
   await addAudit(c, c.get("user")!.id, "samples.remove_all", `${removed.count} sample listings`);
   return c.json({ ok: true, removed: removed.count });
@@ -1118,6 +1153,7 @@ app.delete("/api/admin/listings/:id", async (c) => {
   if (!checkRequestHeader(c)) return c.json({ error: "Request blocked." }, 403);
   const id = parseId(c.req.param("id"));
   // Only sample listings are removed this way. A real listing is rejected so its seller gets a reason.
+  if (id) await removeSampleFiles(c, { id });
   const removed = id ? await c.get("db").listing.deleteMany({ where: { id, is_sample: true } }) : { count: 0 };
   if (!removed.count) return c.json({ error: "Only sample listings can be removed here. Reject a real listing instead." }, 400);
   await addAudit(c, c.get("user")!.id, "samples.remove", `listing ${id}`);

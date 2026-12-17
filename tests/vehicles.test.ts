@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { BODY_TYPES, CONDITIONS, FUELS, TRANSMISSIONS, classOf, composeTitle, needsLogbook, normaliseRegistration, parseVehicle, vehicleOrder, vehicleWhere } from "../src/vehicles";
-import { sampleListings } from "../src/samples";
+import { sampleListings, samplePhotoUrl } from "../src/samples";
 
 const base: Record<string, string> = {
   make: "Toyota", model: "Axio", year: "2016", body_type: "Saloon", mileage_km: "84,000", fuel: "petrol", transmission: "automatic",
@@ -95,4 +95,12 @@ test("the sample set is 30 cars and 30 bikes with no contact details, photos or 
     assert.equal(again.ok, true, `${r.title} passes the same rules real listings do: ${(again as any).error ?? ""}`);
   }
   assert.equal(new Set(rows.map((r) => r.title + r.county)).size, rows.length, "no duplicate samples");
+});
+
+test("sample photo links are fixed per listing and stay on the approved photo host", () => {
+  assert.equal(samplePhotoUrl("car", 1), "https://loremflickr.com/1000/667/car?lock=102");
+  assert.equal(samplePhotoUrl("car", 51), samplePhotoUrl("car", 1));
+  assert.match(samplePhotoUrl("motorbike", 9), /^https:\/\/loremflickr\.com\/1000\/667\/motorcycle,bicycle\?lock=2\d\d$/);
+  assert.match(samplePhotoUrl("electric_bike", 12), /\/ebike,electric-bike\?lock=3\d\d$/);
+  assert.equal(samplePhotoUrl("unknown", 3), samplePhotoUrl("car", 3));
 });
