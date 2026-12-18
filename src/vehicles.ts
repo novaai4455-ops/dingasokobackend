@@ -110,8 +110,8 @@ export function parseVehicle(get: (name: string) => string, now = new Date()): P
 }
 
 /** File fields a vehicle submission may carry. Land documents are refused so a logbook is never filed as a title deed. */
-export const VEHICLE_FILE_FIELDS = ["photos", "video", "logbook", "seller_id"] as const;
-export const LAND_FILE_FIELDS = ["photos", "video", "title_deed", "search_doc", "seller_id"] as const;
+export const VEHICLE_FILE_FIELDS = ["photos", "logbook", "seller_id"] as const;
+export const LAND_FILE_FIELDS = ["photos", "title_deed", "search_doc", "seller_id"] as const;
 export const FILE_KIND: Record<string, string> = {
   photos: "photo", video: "video", title_deed: "title_deed", search_doc: "search", seller_id: "seller_id", logbook: "logbook",
 };
