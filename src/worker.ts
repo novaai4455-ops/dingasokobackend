@@ -66,6 +66,7 @@ type AppContext = Context<{ Bindings: Bindings; Variables: Variables }>;
 const app = new Hono<{ Bindings: Bindings; Variables: Variables }>();
 const COOKIE = "ss_token";
 class UploadValidationError extends Error {}
+const MAX_VIDEO_BYTES = 15 * 1024 * 1024;
 
 const normalizeDates = (value: any): any => {
   if (Array.isArray(value)) return value.map(normalizeDates);
@@ -512,6 +513,8 @@ async function putUploads(c: AppContext, fields: Record<string, File[]>) {
       const extensions = FILE_TYPES[field];
       if (!extensions) throw new UploadValidationError("One of the files is not an allowed type.");
       for (const file of files) {
+        if (field === "video" && file instanceof File && file.size > MAX_VIDEO_BYTES)
+          throw new UploadValidationError("This video is larger than 15 MB. Please upload a video of 15 MB or less.");
         if (!(file instanceof File) || file.size > 30 * 1024 * 1024 || !extensions[file.type])
           throw new UploadValidationError("One of the files is not an allowed type.");
         const signature = new Uint8Array(await file.slice(0, 16).arrayBuffer());

@@ -215,3 +215,15 @@ test("a sample listing never exposes seller contact details, even to signed-in a
     assert.equal(body.listing.is_sample, true);
   } finally { (f.listing as any).is_sample = original; }
 });
+
+test("a video over 15 MB is refused with a clear message, and a smaller one is accepted", async () => {
+  const mp4 = (bytes: number) => { const data = new Uint8Array(bytes); data.set([0, 0, 0, 24, 102, 116, 121, 112], 0); return new File([data], "clip.mp4", { type: "video/mp4" }); };
+  const f = await fixture("seller");
+  const big = vehicleForm(); big.set("video", mp4(16 * 1024 * 1024));
+  const refused = await f.request("/listings", { method: "POST", body: big });
+  assert.equal(refused.status, 400);
+  assert.equal((await refused.json() as any).error, "This video is larger than 15 MB. Please upload a video of 15 MB or less.");
+  assert.equal(f.saved.length, 0, "nothing is saved for a refused upload");
+  const small = vehicleForm(); small.set("video", mp4(2 * 1024 * 1024));
+  assert.equal((await f.request("/listings", { method: "POST", body: small })).status, 201);
+});
