@@ -8,8 +8,10 @@ import { accessFor, capabilitiesFor, capabilityGuard, mountOnboarding, onboardin
 import { deniedMessage } from "./access";
 import { mountSite, ADMIN_BASE, type StaticProvider } from "./site";
 import { isDatabaseUnavailable, type ObjectStore } from "./runtime";
+import { parseContacts, publicContacts } from "./contacts";
 import { CLASS_LABEL, FILE_KIND, LAND_FILE_FIELDS, LISTING_TYPE_LAND, LISTING_TYPE_VEHICLE, VEHICLE_FILE_FIELDS, classOf, needsLogbook, parseVehicle, vehicleOrder, vehicleWhere } from "./vehicles";
 import { SAMPLE_SELLER_EMAIL, SAMPLE_SELLER_NAME, sampleListings, samplePhotoUrl } from "./samples";
+import { MECHANIC_DAYS, MECHANIC_FEE_DEFAULT, extendSubscription, isListed, parseMechanic, publicMechanic } from "./mechanics";
 
 type Bindings = KcbBindings & {
   DATABASE_URL: string;
@@ -36,6 +38,7 @@ type Bindings = KcbBindings & {
   PAYMENT_MODE?: string;
   LISTING_FEE?: string;
   SURVEYOR_FEE?: string;
+  MECHANIC_FEE?: string;
   MIN_PHOTOS?: string;
   /** "grace" (default) lets accounts that were sellers/surveyors before onboarding keep working; "enforce" requires approval for new restricted actions. */
   LEGACY_ACCESS?: string;
@@ -106,7 +109,8 @@ app.use("*", async (c, next) => {
   if (c.req.path.startsWith("/api/") && c.res.headers.get("content-type")?.includes("application/json")) {
     const body = await c.res.clone().json();
     const headers = new Headers(c.res.headers);
-    headers.set("Cache-Control", "no-store");
+    // Private by default. Only routes that are identical for everyone (the public car and mechanic lists) opt in to a short cache.
+    if (!headers.get("Cache-Control")) headers.set("Cache-Control", "no-store");
     c.res = new Response(JSON.stringify(normalizeDates(body)), {
       status: c.res.status, statusText: c.res.statusText, headers,
     });
@@ -191,8 +195,8 @@ async function sendCodeEmail(c: AppContext, email: string, code: string) {
 }
 const fee = (value: string | undefined, fallback: number) => Number(value) || fallback;
 // Fees set by the administrator (Fees page) win; the LISTING_FEE / SURVEYOR_FEE settings are the fallback, so nothing changes until an admin saves a fee.
-async function feeOf(c: any, kind: "listing" | "surveyor"): Promise<number> {
-  const fallback = kind === "listing" ? fee(c.env.LISTING_FEE, 400) : fee(c.env.SURVEYOR_FEE, 700);
+async function feeOf(c: any, kind: "listing" | "surveyor" | "mechanic"): Promise<number> {
+  const fallback = kind === "listing" ? fee(c.env.LISTING_FEE, 400) : kind === "mechanic" ? fee(c.env.MECHANIC_FEE, MECHANIC_FEE_DEFAULT) : fee(c.env.SURVEYOR_FEE, 700);
   try {
     const row = await c.get("db").setting.findUnique({ where: { key: `${kind}_fee` } });
     const amount = Number(row?.value);
@@ -278,6 +282,7 @@ const requireMember: MiddlewareHandler<{ Bindings: Bindings; Variables: Variable
 app.get("/api/config", async (c) => c.json({
   listingFee: await feeOf(c, "listing"),
   surveyorFee: await feeOf(c, "surveyor"),
+  mechanicFee: await feeOf(c, "mechanic"),
   minPhotos: fee(c.env.MIN_PHOTOS, 3),
   paymentMode: c.env.PAYMENT_MODE || "disabled",
   publicSiteUrl: c.env.PUBLIC_SITE_URL || "",
@@ -564,6 +569,8 @@ app.get("/api/listings", async (c) => {
   if (q.verified === "1") where.title_checked = true;
   const limit = Math.min(Number(q.limit) || 12, 48), page = Math.max(Number(q.page) || 1, 1);
   const db = c.get("db");
+  // The same for every visitor, so a short shared cache keeps busy periods off the database.
+  c.header("Cache-Control", "public, max-age=15, s-maxage=30, stale-while-revalidate=60");
   const [total, found] = await Promise.all([
     db.listing.count({ where }),
     db.listing.findMany({
@@ -619,13 +626,13 @@ app.get("/api/listings/:id", optionalAuth, async (c) => {
   ]);
   if (!isOwner) await db.listing.update({ where: { id }, data: { views: { increment: 1 } } });
   // The registration number is private review evidence, like the parcel number: it is never sent to the public page.
-  const { seller, seller_id, parcel_no, registration_no, reject_reason, ...pub } = l;
+  const { seller, seller_id, parcel_no, registration_no, reject_reason, contact_phone, contact_whatsapp, contact_other, ...pub } = l;
   return c.json({
     listing: { ...pub, seller_name: seller.name, seller_since: seller.created_at, parcel_hint: parcel_no ? `••••${parcel_no.slice(-3)}` : null,
       // Any signed-in marketplace account can see contact details; guests cannot. Approval is not involved.
       // Sample listings have no seller to contact, so they never carry contact details.
-      seller_phone: user && !l.is_sample ? seller.phone : null,
-      seller_email: user && !l.is_sample ? seller.email : null },
+      ...(user && !l.is_sample ? publicContacts(l, seller.phone, seller.email)
+        : { seller_phone: null, seller_whatsapp: null, seller_other: null, seller_email: null }) },
     photos: files.filter((f) => f.kind === "photo").map((f) => `/uploads/${f.filename}`),
     video: files.find((f) => f.kind === "video") ? `/uploads/${files.find((f) => f.kind === "video")!.filename}` : null,
     isOwner: !!user && user.id === seller_id, favourite: !!fav,
@@ -687,7 +694,9 @@ app.post("/api/listings", requireCapability("seller", "operate"), async (c) => {
     if ((filesByField.photos || []).length < fee(c.env.MIN_PHOTOS, 3))
       return fail(`Please upload at least ${fee(c.env.MIN_PHOTOS, 3)} photos of the ${noun}.`);
     // Vehicle details go in vehicle columns. size_acres and parcel_no stay empty: nothing here is filed as land.
-    data = { ...parsed.data, ...coordinates, listing_type: LISTING_TYPE_VEHICLE };
+    const contacts = parseContacts(get);
+    if (!contacts.ok) return fail(contacts.error);
+    data = { ...parsed.data, ...contacts.data, ...coordinates, listing_type: LISTING_TYPE_VEHICLE };
   } else {
     const title = clean(get("title"), 120), description = clean(get("description"), 3000);
     const price = Math.round(Number(get("price"))), county = clean(get("county"), 40), subcounty = clean(get("subcounty"), 60);
@@ -836,6 +845,43 @@ app.put("/api/surveyors/me", requireCapability("surveyor", "operate"), async (c)
   });
   return c.json({ ok: true });
 });
+
+// ---- Mechanics: public directory, self-service profile (no verification), yearly fee ----
+app.get("/api/mechanics", async (c) => {
+  const county = clean(c.req.query("county"), 40), q = clean(c.req.query("q"), 60);
+  const rows = await c.get("db").mechanic.findMany({
+    where: {
+      hidden: false, sub_until: { gt: new Date() }, user: { status: "active" },
+      ...(county ? { county: { equals: county, mode: "insensitive" as const } } : {}),
+      ...(q ? { OR: ["business_name", "town", "landmark", "services"].map((field) => ({ [field]: { contains: q, mode: "insensitive" as const } })) } : {}),
+    },
+    orderBy: [{ county: "asc" }, { town: "asc" }, { business_name: "asc" }], take: 200,
+  });
+  c.header("Cache-Control", "public, max-age=60");
+  return c.json({ mechanics: rows.map(publicMechanic) });
+});
+app.get("/api/mechanics/me", requireMember, async (c) => {
+  const profile = await c.get("db").mechanic.findUnique({ where: { user_id: c.get("user")!.id } });
+  const now = new Date();
+  return c.json({
+    profile: profile && { ...profile, phone: publicMechanic(profile).phone, listed: isListed(profile, now),
+      days_left: profile.sub_until && profile.sub_until > now ? Math.ceil((profile.sub_until.getTime() - now.getTime()) / 86_400_000) : 0 },
+    fee: await feeOf(c, "mechanic"), days: MECHANIC_DAYS,
+  });
+});
+app.put("/api/mechanics/me", requireMember, async (c) => {
+  if (!checkRequestHeader(c)) return c.json({ error: "Request blocked." }, 403);
+  const parsed = parseMechanic(await c.req.json().catch(() => ({})));
+  if (!parsed.ok) return c.json({ error: parsed.error, field: parsed.field }, 400);
+  const user = c.get("user")!;
+  await c.get("db").mechanic.upsert({ where: { user_id: user.id }, create: { user_id: user.id, ...parsed.data }, update: parsed.data });
+  return c.json({ ok: true });
+});
+app.delete("/api/mechanics/me", requireMember, async (c) => {
+  if (!checkRequestHeader(c)) return c.json({ error: "Request blocked." }, 403);
+  await c.get("db").mechanic.deleteMany({ where: { user_id: c.get("user")!.id } });
+  return c.json({ ok: true });
+});
 app.post("/api/surveyors/requests", requireMember, async (c) => {
   if (!checkRequestHeader(c)) return c.json({ error: "Request blocked." }, 403);
   const user = c.get("user")!;
@@ -947,6 +993,11 @@ app.post("/api/payments/initiate", requireAuth, async (c) => {
     kind = "listing"; ref_id = listing.id; amount = await feeOf(c, "listing");
   } else if (b.kind === "surveyor" && statuses?.canOperate) {
     kind = "surveyor"; ref_id = user.id; amount = await feeOf(c, "surveyor");
+  } else if (b.kind === "mechanic") {
+    // Any signed-in member who has saved a mechanic profile may pay to list it; there is no approval step.
+    const profile = user.role === "admin" ? null : await c.get("db").mechanic.findUnique({ where: { user_id: user.id }, select: { user_id: true } });
+    if (!profile) return c.json({ error: "Save your mechanic profile first, then pay to go live." }, 400);
+    kind = "mechanic"; ref_id = user.id; amount = await feeOf(c, "mechanic");
   } else return c.json({ error: "Nothing to pay for." }, 400);
   if (!Number.isSafeInteger(amount) || amount < 1) return c.json({ error: "Payments are temporarily unavailable." }, 503);
   const payment = await c.get("db").$transaction(async (tx) => {
@@ -970,6 +1021,9 @@ app.post("/api/payments/initiate", requireAuth, async (c) => {
           const listing = await tx.listing.findUnique({ where: { id: ref_id } });
           if (listing?.status === "unpaid") await tx.listing.update({ where: { id: ref_id }, data: { status: "pending" } });
           else if (listing?.status === "live") await tx.listing.update({ where: { id: ref_id }, data: { expires_at: new Date(Math.max(listing.expires_at?.getTime() || 0, Date.now()) + 30 * 86400_000) } });
+        } else if (kind === "mechanic") {
+          const mechanic = await tx.mechanic.findUnique({ where: { user_id: ref_id } });
+          if (mechanic) await tx.mechanic.update({ where: { user_id: ref_id }, data: { sub_until: extendSubscription(mechanic.sub_until) } });
         } else {
           const surveyor = await tx.surveyor.findUnique({ where: { user_id: ref_id } });
           await tx.surveyor.update({ where: { user_id: ref_id }, data: { sub_until: new Date(Math.max(surveyor?.sub_until?.getTime() || 0, Date.now()) + 30 * 86400_000) } });
@@ -1221,18 +1275,33 @@ app.post("/api/admin/users/:id/status", async (c) => {
   await addAudit(c, c.get("user")!.id, `user.${status}`, `user ${id}`);
   return c.json({ ok: true });
 });
-app.get("/api/admin/fees", async (c) => c.json({ listingFee: await feeOf(c, "listing"), surveyorFee: await feeOf(c, "surveyor") }));
+app.get("/api/admin/fees", async (c) => c.json({ listingFee: await feeOf(c, "listing"), surveyorFee: await feeOf(c, "surveyor"), mechanicFee: await feeOf(c, "mechanic") }));
 app.post("/api/admin/fees", async (c) => {
   if (!checkRequestHeader(c)) return c.json({ error: "Request blocked." }, 403);
   const b = await c.req.json().catch(() => ({})) as Record<string, any>;
   const values: Record<string, number> = { listing_fee: Number(b.listingFee), surveyor_fee: Number(b.surveyorFee) };
+  // Older admin pages do not send the mechanic fee: leave it unchanged then.
+  if (b.mechanicFee !== undefined) values.mechanic_fee = Number(b.mechanicFee);
   for (const amount of Object.values(values))
     if (!Number.isSafeInteger(amount) || amount < 1 || amount > 250000) return c.json({ error: "Enter each fee as a whole number of shillings between 1 and 250,000." }, 400);
   const db = c.get("db");
   for (const [key, amount] of Object.entries(values))
     await db.setting.upsert({ where: { key }, create: { key, value: String(amount) }, update: { value: String(amount) } });
-  await addAudit(c, c.get("user")!.id, "fees.update", `listing ${values.listing_fee}, surveyor ${values.surveyor_fee}`);
-  return c.json({ ok: true, listingFee: values.listing_fee, surveyorFee: values.surveyor_fee });
+  await addAudit(c, c.get("user")!.id, "fees.update", `listing ${values.listing_fee}, surveyor ${values.surveyor_fee}${values.mechanic_fee ? `, mechanic ${values.mechanic_fee}` : ""}`);
+  return c.json({ ok: true, listingFee: values.listing_fee, surveyorFee: values.surveyor_fee, mechanicFee: await feeOf(c, "mechanic") });
+});
+app.get("/api/admin/mechanics", async (c) => {
+  const rows = await c.get("db").mechanic.findMany({ include: { user: { select: { name: true, email: true, phone: true, status: true } } }, orderBy: { created_at: "desc" }, take: 500 });
+  const now = new Date();
+  return c.json({ mechanics: rows.map(({ user, ...m }) => ({ ...m, owner: user.name, email: user.email, account_phone: user.phone, account_status: user.status, listed: isListed(m, now) && user.status === "active" })) });
+});
+app.post("/api/admin/mechanics/:id/hide", async (c) => {
+  if (!checkRequestHeader(c)) return c.json({ error: "Request blocked." }, 403);
+  const id = parseId(c.req.param("id")), b = await c.req.json().catch(() => ({})) as Record<string, any>, hidden = b.hidden === true;
+  const updated = id ? await c.get("db").mechanic.updateMany({ where: { user_id: id }, data: { hidden } }) : { count: 0 };
+  if (!updated.count) return c.json({ error: "Mechanic not found." }, 404);
+  await addAudit(c, c.get("user")!.id, hidden ? "mechanic.hide" : "mechanic.unhide", `user ${id}`);
+  return c.json({ ok: true });
 });
 app.get("/api/admin/surveyors", async (c) => {
   const rows = await c.get("db").surveyor.findMany({

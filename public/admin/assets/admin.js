@@ -1,11 +1,11 @@
 // The workspace may be hosted under a private path (ADMIN_PATH); everything here is relative to wherever this page was opened.
 const ADMIN_BASE = location.pathname.replace(/\/+$/, '') || '/admin';
 const side = $('#side'), panel = $('#panel');
-const SECTIONS = [['overview', 'Overview'], ['verification', 'Verification'], ['listings', 'Listings'], ['support', 'Support inbox'], ['users', 'Users'], ['surveyors', 'Brokers'], ['payments', 'Payments'], ['fees', 'Fees']];
+const SECTIONS = [['overview', 'Overview'], ['verification', 'Verification'], ['listings', 'Listings'], ['support', 'Support inbox'], ['users', 'Users'], ['surveyors', 'Brokers'], ['mechanics', 'Mechanics'], ['payments', 'Payments'], ['fees', 'Fees']];
 let stats = {}, current = 'overview';
 let pending = false;
-const sectionIcons = { verification: 'shield', overview: 'grid', listings: 'landscape', support: 'message', users: 'user', surveyors: 'pin', payments: 'wallet', fees: 'wallet' };
-const sectionNotes = { verification: 'Check seller and broker identity applications. Documents open only for reviewers, and every view and decision is recorded.', overview: 'A clear view of your marketplace. Start with what needs your attention.', listings: 'Review car details, logbooks and seller IDs, and keep the marketplace up to date.', support: 'Help people move forward. Read, reply, and resolve conversations.', users: 'Manage buyer, seller, and broker accounts.', surveyors: 'Review broker profiles and verification.', payments: 'Track listing fees and broker subscriptions.', fees: 'Set what sellers pay to list a car and what brokers pay to subscribe.' };
+const sectionIcons = { verification: 'shield', overview: 'grid', listings: 'landscape', support: 'message', users: 'user', surveyors: 'pin', mechanics: 'pin', payments: 'wallet', fees: 'wallet' };
+const sectionNotes = { verification: 'Check seller and broker identity applications. Documents open only for reviewers, and every view and decision is recorded.', overview: 'A clear view of your marketplace. Start with what needs your attention.', listings: 'Review car details, logbooks and seller IDs, and keep the marketplace up to date.', support: 'Help people move forward. Read, reply, and resolve conversations.', users: 'Manage buyer, seller, and broker accounts.', surveyors: 'Review broker profiles and verification.', mechanics: 'Mechanics list themselves with no checks. Hide any profile that looks wrong.', payments: 'Track listing fees and broker subscriptions.', fees: 'Set what sellers pay to list a car and what brokers pay to subscribe.' };
 const heading = (key) => `<div class="admin-heading"><span class="eyebrow">DingaSoko / Administration</span><h1>${SECTIONS.find(([k]) => k === key)[1]}</h1><p>${sectionNotes[key]}</p></div>`;
 
 const table = (head, rows) => `<div class="table-tools"><label for="table-search">Search this table</label><input type="search" id="table-search" placeholder="Type to filter these records"><span id="table-count" role="status">${rows.length} records</span></div><p class="table-scroll-hint" hidden>Scroll across the table to see all columns →</p><div class="tablewrap" tabindex="0" role="region" aria-label="${SECTIONS.find(([k]) => k === current)[1]} records"><table class="list"><thead><tr>${head.map((h) => `<th scope="col">${h || '<span class="sr-only">Actions</span>'}</th>`).join('')}</tr></thead><tbody>${rows.join('') || `<tr><td colspan="${head.length}" class="table-empty">No records in this section yet.</td></tr>`}</tbody></table></div><p class="notice hidden" id="table-no-results">No records match your search. Try a different name or reference.</p>`;
@@ -130,17 +130,25 @@ const views = {
     panel.onclick = async (e) => { const b = e.target; if (b.dataset.v !== undefined) { try { await busy(b, () => api('POST', `/admin/surveyors/${b.dataset.id}/verify`, { verified: b.dataset.v === '1' })); if (current === 'surveyors') open('surveyors'); } catch (error) { toast(error.message, true); } } };
   },
 
+  async mechanics() {
+    const d = await api('GET', '/admin/mechanics');
+    panel.innerHTML = heading('mechanics') + (d.mechanics.length ? table(['Business', 'Owner', 'Phone', 'Location', 'Paid until', 'Status', ''], d.mechanics.map((m) => `<tr><td>${esc(m.business_name)}</td><td>${esc(m.owner || '')}<br><span class="muted small">${esc(m.email || '')}</span></td><td>${esc(phoneShow(m.phone))}</td><td>${esc(m.town)}, ${esc(m.county)}</td><td>${m.sub_until ? fmtDateTime(m.sub_until) : 'Not paid'}</td><td>${m.hidden ? tag('hidden') : (m.listed ? tag('live') : tag('unpaid'))}</td>
+      <td><button class="btn sm ${m.hidden ? '' : 'outline'}" data-mid="${m.user_id}" data-h="${m.hidden ? 0 : 1}">${m.hidden ? 'Unhide' : 'Hide'}</button></td></tr>`)) : '<p class="muted">No mechanics have listed yet.</p>');
+    panel.onclick = async (e) => { const b = e.target; if (b.dataset.mid) { try { await busy(b, () => api('POST', `/admin/mechanics/${b.dataset.mid}/hide`, { hidden: b.dataset.h === '1' })); if (current === 'mechanics') open('mechanics'); } catch (error) { toast(error.message, true); } } };
+  },
+
   async fees() {
     const d = await api('GET', '/admin/fees');
     panel.innerHTML = heading('fees') + `<form class="box" id="fees-form" style="max-width:460px"><label for="fee-listing">Listing fee (KES)</label><input id="fee-listing" type="number" min="1" max="250000" step="1" required value="${esc(d.listingFee)}"><p class="hint">Paid by a seller to publish one farm.</p>
       <label for="fee-surveyor" style="margin-top:14px">Broker subscription (KES)</label><input id="fee-surveyor" type="number" min="1" max="250000" step="1" required value="${esc(d.surveyorFee)}"><p class="hint">Paid by a broker to appear in the directory.</p>
+      <label for="fee-mechanic" style="margin-top:14px">Mechanic yearly fee (KES)</label><input id="fee-mechanic" type="number" min="1" max="250000" step="1" required value="${esc(d.mechanicFee ?? 700)}"><p class="hint">Paid once a year by a mechanic to appear in the directory.</p>
       <div class="error-msg" id="fees-err" role="alert"></div><button class="btn" style="margin-top:14px">Save fees</button><p class="hint">New fees apply to payments started from now on. Payments already made are not changed.</p></form>`;
-    $('#fees-form').onsubmit = async (e) => { e.preventDefault(); $('#fees-err').textContent = ''; try { await busy($('button', e.target), () => api('POST', '/admin/fees', { listingFee: Number($('#fee-listing').value), surveyorFee: Number($('#fee-surveyor').value) })); toast('Fees saved'); } catch (error) { $('#fees-err').textContent = error.message; } };
+    $('#fees-form').onsubmit = async (e) => { e.preventDefault(); $('#fees-err').textContent = ''; try { await busy($('button', e.target), () => api('POST', '/admin/fees', { listingFee: Number($('#fee-listing').value), surveyorFee: Number($('#fee-surveyor').value), mechanicFee: Number($('#fee-mechanic').value) })); toast('Fees saved'); } catch (error) { $('#fees-err').textContent = error.message; } };
   },
 
   async payments() {
     const d = await api('GET', '/admin/payments');
-    panel.innerHTML = heading('payments') + table(['Date', 'Who', 'For', 'Amount', 'Phone', 'Receipt', 'Status'], d.payments.map((p) => `<tr><td>${fmtDateTime(p.created_at)}</td><td>${esc(p.name)}</td><td>${p.kind === 'listing' ? 'Listing #' + p.ref_id : 'Broker sub.'}</td><td>${money(p.amount)}</td><td>${esc(phoneShow(p.phone))}</td><td>${esc(p.provider_ref || '')}</td><td>${tag(p.status)}</td></tr>`));
+    panel.innerHTML = heading('payments') + table(['Date', 'Who', 'For', 'Amount', 'Phone', 'Receipt', 'Status'], d.payments.map((p) => `<tr><td>${fmtDateTime(p.created_at)}</td><td>${esc(p.name)}</td><td>${p.kind === 'listing' ? 'Listing #' + p.ref_id : p.kind === 'mechanic' ? 'Mechanic yearly' : 'Broker sub.'}</td><td>${money(p.amount)}</td><td>${esc(phoneShow(p.phone))}</td><td>${esc(p.provider_ref || '')}</td><td>${tag(p.status)}</td></tr>`));
   },
 };
 

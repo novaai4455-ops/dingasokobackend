@@ -23,6 +23,7 @@ model User {
   enquiries       Enquiry[] @relation("BuyerEnquiries")
   favourites      Favourite[]
   surveyor        Surveyor?
+  mechanic        Mechanic?
   survey_requests SurveyRequest[] @relation("RequesterSurveyRequests")
   payments        Payment[]
   tickets         Ticket[]
@@ -97,6 +98,10 @@ model Listing {
   battery_range_km  Int?
   // Placeholder listings an admin can remove in one click. They carry no contact details and cannot be enquired about.
   is_sample         Boolean       @default(false)
+  // How buyers reach the seller. All optional; the account phone is the fallback.
+  contact_phone     String?
+  contact_whatsapp  String?
+  contact_other     String?
   size_acres     Float?
   land_use       String?
   soil           String?
@@ -122,6 +127,8 @@ model Listing {
   @@index([status, county, price])
   @@index([listing_type, status, make])
   @@index([listing_type, vehicle_class, status])
+  @@index([status, created_at])
+  @@index([seller_id, created_at])
   @@map("listings")
 }
 
@@ -172,6 +179,29 @@ model Surveyor {
   requests   SurveyRequest[]
 
   @@map("surveyors")
+}
+
+// Self-service roadside and garage mechanics. No verification step: a profile is listed while the yearly fee is paid and an administrator has not hidden it.
+model Mechanic {
+  user_id       Int      @id
+  business_name String
+  phone         String
+  whatsapp      Boolean  @default(false)
+  county        String
+  town          String
+  landmark      String?
+  services      String
+  vehicle_types String
+  hours         String?
+  bio           String?
+  hidden        Boolean  @default(false)
+  sub_until     DateTime?
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+  user          User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([county, hidden, sub_until])
+  @@map("mechanics")
 }
 
 model SurveyRequest {

@@ -22,6 +22,9 @@ export async function settleKcbPayment(db: PrismaClient, id: number, callback: K
         expires_at = CASE WHEN status = 'live' THEN GREATEST(COALESCE(expires_at, NOW()), NOW()) + INTERVAL '30 days' ELSE expires_at END,
         status = CASE WHEN status = 'unpaid' THEN 'pending' ELSE status END
         WHERE id = ${payment.ref_id}`;
+    } else if (payment.kind === "mechanic") {
+      await tx.$executeRaw`UPDATE mechanics SET sub_until = GREATEST(COALESCE(sub_until, NOW()), NOW()) + INTERVAL '365 days'
+        WHERE user_id = ${payment.ref_id}`;
     } else if (payment.kind === "surveyor") {
       await tx.$executeRaw`UPDATE surveyors SET sub_until = GREATEST(COALESCE(sub_until, NOW()), NOW()) + INTERVAL '30 days'
         WHERE user_id = ${payment.ref_id}`;

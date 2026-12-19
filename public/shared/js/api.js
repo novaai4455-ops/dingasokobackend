@@ -48,11 +48,13 @@ const money = (n) => 'KES ' + Number(n || 0).toLocaleString('en-KE');
 const fmtDate = (d) => d ? new Date(d.replace(' ', 'T') + 'Z').toLocaleDateString('en-KE', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 const fmtDateTime = (d) => d ? new Date(d.replace(' ', 'T') + 'Z').toLocaleString('en-KE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
 const phoneShow = (p) => p && p.startsWith('254') ? '0' + p.slice(3) : p || '';
-function contactLinks(phone, email, subject = '') {
+function contactLinks(phone, email, subject = '', extra = {}) {
   const links = [];
-  if (phone) links.push(`<a class="btn outline sm" href="tel:+${esc(phone.replace(/^\+/, ''))}">Call: ${esc(phoneShow(phone))}</a>`);
+  if (phone) links.push(`<a class="btn sm" href="tel:+${esc(phone.replace(/^\+/, ''))}">Call: ${esc(phoneShow(phone))}</a>`);
+  if (extra.whatsapp) links.push(`<a class="btn outline sm" href="https://wa.me/${esc(extra.whatsapp.replace(/\D/g, ''))}${extra.text ? '?text=' + esc(encodeURIComponent(extra.text)) : ''}" target="_blank" rel="noopener">WhatsApp: ${esc(phoneShow(extra.whatsapp))}</a>`);
   if (email) links.push(`<a class="btn outline sm" href="mailto:${esc(email)}${subject ? '?subject=' + esc(encodeURIComponent(subject)) : ''}">Email: ${esc(email)}</a>`);
-  return links.length ? `<div class="actions contact-links">${links.join('')}</div>` : '';
+  const other = extra.other ? `<p class="small contact-other"><b>Also reach the seller on:</b> ${esc(extra.other)}</p>` : '';
+  return links.length || other ? `<div class="actions contact-links">${links.join('')}</div>${other}` : '';
 }
 const options = (list, placeholder) => (placeholder ? `<option value="">${placeholder}</option>` : '') + list.map((x) => `<option>${esc(x)}</option>`).join('');
 
