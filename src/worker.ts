@@ -560,7 +560,7 @@ const cardSelect = {
   size_acres: true, land_use: true, water: true, title_checked: true, id_verified: true, created_at: true,
   listing_type: true, make: true, model: true, year: true, body_type: true, mileage_km: true, fuel: true,
   transmission: true, vehicle_condition: true, engine_cc: true, vehicle_class: true, battery_range_km: true, is_sample: true,
-  files: { where: { kind: "photo" }, orderBy: { id: "asc" as const }, take: 1, select: { filename: true } },
+  files: { where: { kind: "photo" }, orderBy: { id: "asc" as const }, take: 5, select: { filename: true } },
 };
 // Public inventory is cars only. Listings from before DingaSoko (listing_type "land") stay reachable by their owner and the admin.
 const liveWhere = () => ({ status: "live", listing_type: LISTING_TYPE_VEHICLE, expires_at: { gt: new Date() }, seller: { status: "active" } });
@@ -580,7 +580,7 @@ app.get("/api/listings", async (c) => {
   ]);
   return c.json({
     total, page, pages: Math.ceil(total / limit),
-    listings: found.map(({ files, ...listing }) => ({ ...listing, cover: files[0]?.filename || null })),
+    listings: found.map(({ files, ...listing }) => ({ ...listing, cover: files[0]?.filename || null, photos: files.map((f) => f.filename) })),
   });
 });
 

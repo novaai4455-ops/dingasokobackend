@@ -810,3 +810,11 @@ body.tut-open { overflow: hidden; }
 @keyframes tutfade { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .tut-modal { animation: none; } }
 @media (max-width: 900px) { .nav .nav-tutorial { margin: 6px 0; color: var(--navy); background: var(--blue-soft); border-color: transparent; text-align: left; } }
+
+/* Card slideshow: photos fade into each other, with small dots. */
+.car-card .pic img:not(:only-of-type) { transition: opacity .7s ease, transform .35s var(--ease); } .car-card .pic img:not(:only-of-type):not(.on) { opacity: 0; }
+.slide-dots { position: absolute; left: 0; right: 0; bottom: 8px; display: flex; justify-content: center; gap: 5px; z-index: 2; pointer-events: none; }
+.slide-dots i { width: 6px; height: 6px; border-radius: 50%; background: rgba(255, 255, 255, .55); box-shadow: 0 0 2px rgba(0, 0, 0, .5); } .slide-dots i.on { background: #fff; width: 16px; border-radius: 3px; }
+.gal-play { position: absolute; left: 12px; bottom: 12px; z-index: 3; width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(11, 27, 51, .7); color: #fff; font-size: 14px; cursor: pointer; }
+.gal-play:hover, .gal-play:focus-visible { background: rgba(11, 27, 51, .92); }
+.login-hint { margin: 10px 0 0; font-size: .85rem; color: var(--muted); }

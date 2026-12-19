@@ -19,6 +19,12 @@ const BIKE_MAKES = ['Honda', 'Yamaha', 'Bajaj', 'TVS', 'Suzuki', 'Haojue', 'KTM'
 const QUICK_MAKES = { car: POPULAR_MAKES, motorbike: BIKE_MAKES.slice(0, 8), electric_bike: ['Spiro', 'Roam', 'Yadea', 'NIU', 'Ecobike'] };
 const QUICK_TYPES = { car: QUICK_BODY_TYPES, motorbike: ['Boda boda', 'Scooter', 'Sport', 'Off-road', 'Cruiser'], electric_bike: ['Scooter', 'Boda boda', 'Commuter', 'Cargo'] };
 const MAKES_BY_CLASS = { car: POPULAR_MAKES, motorbike: BIKE_MAKES.slice(0, 9), electric_bike: ['Spiro', 'Roam', 'Yadea', 'NIU', 'Ecobike', 'Xiaomi'] };
+// Full suggestion lists for the Make box (sorted). Sellers can still type any make that is not listed.
+const sortMakes = (a) => [...new Set(a)].sort((x, y) => x.localeCompare(y));
+const ALL_CAR_MAKES = sortMakes(['Toyota', 'Nissan', 'Mazda', 'Subaru', 'Honda', 'Mitsubishi', 'Suzuki', 'Isuzu', 'Daihatsu', 'Lexus', 'Hino', 'Fuso', 'UD Trucks', 'Datsun', 'Mercedes-Benz', 'BMW', 'Audi', 'Volkswagen', 'Volvo', 'Peugeot', 'Renault', 'Citroen', 'Opel', 'Fiat', 'Skoda', 'Mini', 'Porsche', 'Land Rover', 'Range Rover', 'Jaguar', 'Bentley', 'Rolls-Royce', 'Aston Martin', 'Maserati', 'Ferrari', 'Lamborghini', 'Ford', 'Chevrolet', 'Jeep', 'Dodge', 'Chrysler', 'Cadillac', 'GMC', 'Tesla', 'Hyundai', 'Kia', 'SsangYong', 'Chery', 'Geely', 'BYD', 'Great Wall', 'Haval', 'JAC', 'Foton', 'Tata', 'Mahindra', 'Proton', 'Perodua', 'Dongfeng', 'FAW', 'MG', 'GAC', 'Changan', 'Zotye', 'Maruti Suzuki', 'Scania', 'MAN', 'Iveco', 'DAF', 'Tata Daewoo', 'Other']);
+const ALL_BIKE_MAKES = sortMakes(['Honda', 'Yamaha', 'Suzuki', 'Kawasaki', 'Bajaj', 'TVS', 'Hero', 'Haojue', 'Boxer', 'Skygo', 'Sanlg', 'Lifan', 'Loncin', 'Zongshen', 'Qlink', 'Kymco', 'SYM', 'Piaggio', 'Vespa', 'Aprilia', 'Ducati', 'Triumph', 'Harley-Davidson', 'BMW Motorrad', 'KTM', 'Husqvarna', 'Royal Enfield', 'Benelli', 'CFMoto', 'Jincheng', 'Dayun', 'Senke', 'Fekon', 'Hartford', 'Mahindra', 'Jawa', 'Kenbo', 'Ranger', 'Yamasaki', 'Other']);
+const ALL_EBIKE_MAKES = sortMakes(['Spiro', 'Roam', 'Yadea', 'NIU', 'Ecobike', 'Xiaomi', 'Ampersand', 'ARC Ride', 'Zeno', 'Kiri EV', 'Tailg', 'Aima', 'Segway', 'Ola Electric', 'Ather', 'Bajaj Chetak', 'TVS iQube', 'Super Soco', 'Gogoro', 'Okinawa', 'Hero Electric', 'Other']);
+const MAKE_SUGGESTIONS = { car: ALL_CAR_MAKES, motorbike: ALL_BIKE_MAKES, electric_bike: ALL_EBIKE_MAKES };
 const LEGACY_LAND_USES = ['Crops','Dairy / livestock','Mixed farming','Tea or coffee','Horticulture','Bare land','Residential plots'];
 
 const App = { user: null };
@@ -158,6 +164,32 @@ const noun = (l) => CLASS_NOUN[(l && l.vehicle_class) || 'car'] || 'car';
 const kmText = (n) => `${Number(n).toLocaleString('en-KE')} km`;
 const placeText = (l) => [l.subcounty, l.county].filter(Boolean).join(', ');
 // A listing card. Only facts the listing really has are shown; nothing is filled in. The first few images load at once, the rest lazily.
+// A card shows up to five photos as a slideshow; with reduced motion or Data Saver it shows the first only.
+const SLIDES_ON = !matchMedia('(prefers-reduced-motion: reduce)').matches && !(navigator.connection && navigator.connection.saveData);
+function slides(l, name, eager) {
+  const list = SLIDES_ON && Array.isArray(l.photos) && l.photos.length > 1 ? l.photos.slice(0, 5) : [l.cover];
+  const img = (f, k) => `<img class="${k === 0 ? 'on' : ''}" src="/uploads/${esc(f)}" alt="${k === 0 ? esc(name) : ''}" width="800" height="600" sizes="(min-width: 1100px) 25vw, (min-width: 700px) 33vw, 100vw" ${k === 0 && eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">`;
+  const dots = list.length > 1 ? `<span class="slide-dots" aria-hidden="true">${list.map((_, k) => `<i${k === 0 ? ' class="on"' : ''}></i>`).join('')}</span>` : '';
+  return list.map(img).join('') + dots;
+}
+(function slideshow() {
+  if (!SLIDES_ON || !('IntersectionObserver' in window)) return;
+  const seen = new Set(), io = new IntersectionObserver((es) => es.forEach((e) => (e.isIntersecting ? seen.add(e.target) : seen.delete(e.target))));
+  const watch = () => document.querySelectorAll('.car-card .pic:not([data-ss])').forEach((p) => { if (p.querySelectorAll('img').length > 1) { p.dataset.ss = '1'; io.observe(p); } });
+  new MutationObserver(watch).observe(document.documentElement, { childList: true, subtree: true }); watch();
+  setInterval(() => {
+    if (document.hidden) return;
+    seen.forEach((p) => {
+      if (!p.isConnected) { seen.delete(p); return; }
+      const imgs = [...p.querySelectorAll('img')], dots = [...p.querySelectorAll('.slide-dots i')];
+      if (imgs.length < 2) return;
+      const at = Math.max(0, imgs.findIndex((x) => x.classList.contains('on'))), nx = (at + 1) % imgs.length;
+      imgs[at].classList.remove('on'); imgs[nx].classList.add('on');
+      dots.forEach((d, k) => d.classList.toggle('on', k === nx));
+    });
+  }, 3200);
+})();
+
 function cardHTML(l, i = 99) {
   const name = carName(l), eager = i < 3;
   const facts = [
@@ -167,7 +199,7 @@ function cardHTML(l, i = 99) {
     l.transmission && !l.battery_range_km ? ['gear', l.transmission] : null,
     placeText(l) ? ['pin', placeText(l)] : null,
   ].filter(Boolean);
-  const cover = !l.cover && l.is_sample ? `<img class="sample-img" src="${esc(sampleImage(l))}" data-fallback="${esc(samplePhotoUrl(l))}" referrerpolicy="no-referrer" alt="${esc(name)} (sample)" width="800" height="600" loading="lazy" decoding="async">` : l.cover ? `<img src="/uploads/${esc(l.cover)}" alt="${esc(name)}" width="800" height="600" sizes="(min-width: 1100px) 25vw, (min-width: 700px) 33vw, 100vw" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">` : '';
+  const cover = !l.cover && l.is_sample ? `<img class="sample-img" src="${esc(sampleImage(l))}" data-fallback="${esc(samplePhotoUrl(l))}" referrerpolicy="no-referrer" alt="${esc(name)} (sample)" width="800" height="600" loading="lazy" decoding="async">` : l.cover ? slides(l, name, eager) : '';
   return `<a class="card car-card" href="listing.html?id=${encodeURIComponent(l.id)}"><div class="pic"><span class="photo-placeholder" aria-hidden="true">${icon(classIcon(l))}No photo yet</span>${cover}${l.is_sample ? '<span class="tag pic-tag sample">Sample listing</span>' : l.vehicle_condition ? `<span class="tag pic-tag">${esc(l.vehicle_condition)}</span>` : ''}</div><div class="body">
     <h3>${esc(name)}</h3>
     <div class="price-row"><span class="price">${money(l.price)}</span>${l.negotiable ? '<span class="tag">Negotiable</span>' : ''}</div>
